@@ -1,0 +1,16 @@
+
+# Ten logical values, only two registers needed.
+
+const v0 1
+const v1 2
+
+add v2 v0 v1
+add v3 v2 v1
+add v4 v3 v1
+add v5 v4 v1
+add v6 v5 v1
+add v7 v6 v1
+add v8 v7 v1
+add v9 v8 v1
+
+output v9
