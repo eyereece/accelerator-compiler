@@ -9,6 +9,14 @@
    categories="System" />
  <parameter name="bonusData"><![CDATA[bonusData 
 {
+   element accel
+   {
+      datum _originalDeviceFamily
+      {
+         value = "MAX 10";
+         type = "String";
+      }
+   }
    element altpll_0
    {
       datum _sortIndex
@@ -366,6 +374,15 @@
    kind="sdram_controller"
    version="1.0"
    enabled="1" />
+ <connection
+   kind="avalon"
+   version="25.1"
+   start="controller_0.avalon_master_0"
+   end="sdram_controller_0.s1">
+  <parameter name="arbitrationPriority" value="1" />
+  <parameter name="baseAddress" value="0x04000000" />
+  <parameter name="defaultConnection" value="false" />
+ </connection>
  <connection
    kind="avalon"
    version="25.1"

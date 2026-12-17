@@ -3,11 +3,11 @@
  <debug showDebugMenu="0" />
  <systemtable filter="All Interfaces">
   <columns>
-   <connections preferredWidth="159" />
+   <connections preferredWidth="175" />
    <irq preferredWidth="34" />
   </columns>
  </systemtable>
- <library expandedCategories="Library,Project/default group,Project" />
+ <library expandedCategories="Project/default group,Library,Project" />
  <window width="1552" height="928" x="0" y="6" />
  <generation block_symbol_file="0" />
 </preferences>
