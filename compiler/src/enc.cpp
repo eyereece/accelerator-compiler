@@ -6,6 +6,34 @@
 
 namespace accel {
 
+namespace {
+
+std::uint32_t encode_memory(std::uint32_t opcode, std::uint32_t reg, std::uint32_t slot) {
+    if (reg >= 8) {
+        throw std::runtime_error(
+            "Invalid physical register: " +
+            std::to_string(reg));
+    }
+
+    if (slot >= 512) {
+        throw std::runtime_error(
+            "Invalid spill slot: " +
+            std::to_string(slot));
+    }
+
+    return (opcode << 28) | (reg << 25) | slot;
+}
+
+} // namespace
+
+std::uint32_t encode_load(std::uint32_t rd, std::uint32_t slot) {
+    return encode_memory(5u, rd, slot);
+}
+
+std::uint32_t encode_store(std::uint32_t rs, std::uint32_t slot) {
+    return encode_memory(6u, rs, slot);
+}
+
 std::vector<std::uint32_t> encode(const Program& program,
                                 const RegAlloc& allocation) {
     validate(program);

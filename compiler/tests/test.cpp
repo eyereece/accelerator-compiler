@@ -190,10 +190,10 @@ int main() {
             7,
             0x12000000u,
             3,
-            0x24080000u,
-            0x16000000u,
+            0x20080000u,
+            0x12000000u,
             2,
-            0x48980000u,
+            0x40080000u,
             0
         };
 
@@ -201,7 +201,7 @@ int main() {
             accel::encode(program, allocation) == expected,
             "Encoding mismatch"
         );
-        check(allocation.output_reg == 4, "Expected output R4");
+        check(allocation.output_reg == 0, "Expected output R0");
         check(run(program) == 20, "Expected 20");
     });
 
@@ -295,10 +295,8 @@ int main() {
         check(run(constants(8)) == 107, "Expected R7 = 107");
     });
 
-    tests.test("Ninth result exhausts registers", [] {
-        expect_error([] {
-            accel::allocate_reg(constants(9));
-        }, "all 8 registers");
+    tests.test("Nine non-overlapping results fit", [] {
+        check(run(constants(9)) == 108, "Expected 108");
     });
 
     tests.test("Invalid opcode", [] {
@@ -380,6 +378,234 @@ int main() {
         expect_error([&words] {
             accel::execute(words);
         }, "without HALT");
+    });
+
+        // ==========================================
+    // Memory instruction encoding tests
+    // ==========================================
+
+    tests.test("LOAD exact encoding", [] {
+        check(
+            accel::encode_load(2, 0) == 0x54000000u,
+            "LOAD R2, 0 encoding mismatch"
+        );
+
+        check(
+            accel::encode_load(3, 511) == 0x560001FFu,
+            "LOAD R3, 511 encoding mismatch"
+        );
+
+        check(
+            accel::encode_load(7, 511) == 0x5E0001FFu,
+            "LOAD R7, 511 encoding mismatch"
+        );
+    });
+
+    tests.test("STORE exact encoding", [] {
+        check(
+            accel::encode_store(0, 0) == 0x60000000u,
+            "STORE R0, 0 encoding mismatch"
+        );
+
+        check(
+            accel::encode_store(0, 511) == 0x600001FFu,
+            "STORE R0, 511 encoding mismatch"
+        );
+
+        check(
+            accel::encode_store(7, 511) == 0x6E0001FFu,
+            "STORE R7, 511 encoding mismatch"
+        );
+    });
+
+    tests.test("Memory encoding invalid register", [] {
+        expect_error([] {
+            accel::encode_load(8, 0);
+        }, "Invalid physical register");
+
+        expect_error([] {
+            accel::encode_store(8, 0);
+        }, "Invalid physical register");
+    });
+
+    tests.test("Memory encoding invalid slot", [] {
+        expect_error([] {
+            accel::encode_load(0, 512);
+        }, "Invalid spill slot");
+
+        expect_error([] {
+            accel::encode_store(0, 512);
+        }, "Invalid spill slot");
+    });
+
+    // ==========================================
+    // Memory instruction execution tests
+    // ==========================================
+
+    tests.test("STORE and LOAD round trip", [] {
+        const auto registers = accel::execute({
+            0x10000000u,
+            0x12345678u,
+            accel::encode_store(0, 10),
+            0x10000000u,
+            0u,
+            accel::encode_load(1, 10),
+            0u
+        });
+
+        check(registers[0] == 0, "Expected cleared R0");
+        check(
+            registers[1] == 0x12345678u,
+            "Reloaded value mismatch"
+        );
+    });
+
+    tests.test("STORE preserves source register", [] {
+        const auto registers = accel::execute({
+            0x10000000u,
+            42u,
+            accel::encode_store(0, 0),
+            0u
+        });
+
+        check(registers[0] == 42, "STORE modified R0");
+    });
+
+    tests.test("STORE overwrites spill slot", [] {
+        const auto registers = accel::execute({
+            0x10000000u,
+            100u,
+            accel::encode_store(0, 5),
+            0x10000000u,
+            200u,
+            accel::encode_store(0, 5),
+            accel::encode_load(1, 5),
+            0u
+        });
+
+        check(registers[1] == 200, "Expected latest value");
+    });
+
+    tests.test("Repeated LOAD from same slot", [] {
+        const auto registers = accel::execute({
+            0x10000000u,
+            99u,
+            accel::encode_store(0, 12),
+            accel::encode_load(1, 12),
+            accel::encode_load(2, 12),
+            accel::encode_load(7, 12),
+            0u
+        });
+
+        check(registers[1] == 99, "R1 reload failed");
+        check(registers[2] == 99, "R2 reload failed");
+        check(registers[7] == 99, "R7 reload failed");
+    });
+
+    tests.test("LOAD from uninitialized slot", [] {
+        expect_error([] {
+            accel::execute({
+                accel::encode_load(0, 0),
+                0u
+            });
+        }, "uninitialized spill slot");
+    });
+
+    tests.test("Spill initialization resets between runs", [] {
+        accel::execute({
+            0x10000000u,
+            123u,
+            accel::encode_store(0, 0),
+            0u
+        });
+
+        expect_error([] {
+            accel::execute({
+                accel::encode_load(0, 0),
+                0u
+            });
+        }, "uninitialized spill slot");
+    });
+
+    tests.test("Malformed LOAD spill slot", [] {
+        expect_error([] {
+            accel::execute({
+                0x50000200u,
+                0u
+            });
+        }, "Invalid LOAD spill slot");
+    });
+
+    tests.test("Malformed STORE spill slot", [] {
+        expect_error([] {
+            accel::execute({
+                0x60000200u,
+                0u
+            });
+        }, "Invalid STORE spill slot");
+    });
+
+    tests.test("Memory instruction without HALT", [] {
+        expect_error([] {
+            accel::execute({
+                accel::encode_store(0, 0)
+            });
+        }, "without HALT");
+    });
+
+    tests.test("Physical FPGA memory validation program", [] {
+        const std::vector<std::uint32_t> words{
+            0x10000000u,
+            0x1234ABCDu,
+            accel::encode_store(0, 0),
+
+            0x10000000u,
+            0xFEDC9876u,
+            accel::encode_store(0, 511),
+
+            accel::encode_load(2, 0),
+            accel::encode_load(3, 511),
+
+            0x28980000u,
+            0u
+        };
+
+        const auto registers = accel::execute(words);
+
+        check(
+            registers[2] == 0x1234ABCDu,
+            "Slot 0 reload mismatch"
+        );
+
+        check(
+            registers[3] == 0xFEDC9876u,
+            "Slot 511 reload mismatch"
+        );
+
+        check(
+            registers[4] == 286344259u,
+            "FPGA reference result mismatch"
+        );
+    });
+
+    tests.test("Memory instructions at RAM capacity", [] {
+        std::vector<std::uint32_t> words(
+            512, accel::encode_store(0, 0)
+        );
+
+        words[510] = accel::encode_load(7, 0);
+        words[511] = 0u;
+
+        check(
+            accel::execute(words)[7] == 0,
+            "Expected successful execution"
+        );
+
+        words.push_back(0u);
+
+        expect_error([&words] {
+            accel::execute(words);
+        }, "1 - 512 words");
     });
 
     std::cout << '\n'
