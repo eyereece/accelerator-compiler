@@ -9,12 +9,10 @@
 
 namespace accel {
 
-// Encode individual memory instructions.
 std::uint32_t encode_load(std::uint32_t rd, std::uint32_t slot);
-
 std::uint32_t encode_store(std::uint32_t rs, std::uint32_t slot);
 
-// Convert IR to FPGA instruction words.
+// Convert IR and per-operation allocation decisions to FPGA words.
 std::vector<std::uint32_t> encode(const Program& program, const RegAlloc& allocation);
 
 } // namespace accel

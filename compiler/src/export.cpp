@@ -16,7 +16,6 @@ void hex_word(std::ostream& out, std::uint32_t word) {
         << std::dec << std::setfill(' ');
 }
 
-// Check for errors, including those encountered when closing the file
 void finish(std::ofstream& out, const std::string& path) {
     out.close();
 
@@ -78,6 +77,11 @@ void export_program(const std::vector<std::uint32_t>& words,
 
                 listing << name << " R" << rd
                         << ", R" << ra << ", R" << rb;
+            } else if (opcode == 5 || opcode == 6) {
+                // LOAD/STORE: register in [27:25], spill slot in [24:0].
+                const std::uint32_t slot = word & 0x01FFFFFFu;
+                listing << (opcode == 5 ? "LOAD" : "STORE")
+                        << " R" << rd << ", " << slot;
             } else {
                 listing << "INVALID OPCODE" << opcode;
             }

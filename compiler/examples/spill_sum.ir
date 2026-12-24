@@ -1,0 +1,20 @@
+# Nine simultaneously live constants: pressure 9, physical registers 8.
+# Expected output = 45. Exactly one STORE and one LOAD.
+const v0 1
+const v1 2
+const v2 3
+const v3 4
+const v4 5
+const v5 6
+const v6 7
+const v7 8
+const v8 9
+add v9 v0 v1
+add v10 v9 v2
+add v11 v10 v3
+add v12 v11 v4
+add v13 v12 v5
+add v14 v13 v6
+add v15 v14 v7
+add v16 v15 v8
+output v16

@@ -73,15 +73,24 @@ int main(int argc, char* argv[]) {
         // 4. Register allocation
         const RegAlloc allocation = allocate_reg(program);
 
-        std::cout << "\nRegister assignments:\n";
+        std::cout << "\nRegister assignments at each definition:\n";
 
-        for (const Operation& op : program.operations) {
-            std::cout
-                << "v" << op.result
-                << " -> R"
-                << allocation.registers.at(op.result)
-                << '\n';
+        for (std::size_t i = 0; i < program.operations.size(); ++i) {
+            const Operation& op = program.operations[i];
+            const AllocatedOp& assigned = allocation.operations[i];
+
+            std::cout << "v" << op.result << " -> R" << assigned.rd;
+            if (op.kind != OpKind::Constant) {
+                std::cout << " (sources R" << assigned.ra
+                          << ", R" << assigned.rb << ")";
+            }
+            std::cout << '\n';
         }
+
+        std::cout << "Peak register pressure: " << allocation.peak_pressure << '\n'
+                  << "STORE count: " << allocation.store_count << '\n'
+                  << "LOAD count: " << allocation.load_count << '\n'
+                  << "Spill slots used: " << allocation.spill_slots << '\n';
 
         std::cout << "Output register: R"
                   << allocation.output_reg << '\n';

@@ -5,23 +5,48 @@
 #include <string>
 
 namespace accel {
-
 namespace {
 
-std::uint32_t encode_memory(std::uint32_t opcode, std::uint32_t reg, std::uint32_t slot) {
+void check_reg(std::uint32_t reg) {
     if (reg >= 8) {
         throw std::runtime_error(
-            "Invalid physical register: " +
-            std::to_string(reg));
+            "Invalid physical register: " + std::to_string(reg));
     }
+}
 
+std::uint32_t encode_memory(std::uint32_t opcode,
+                            std::uint32_t reg,
+                            std::uint32_t slot) {
+    check_reg(reg);
     if (slot >= 512) {
         throw std::runtime_error(
-            "Invalid spill slot: " +
-            std::to_string(slot));
+            "Invalid spill slot: " + std::to_string(slot));
     }
-
     return (opcode << 28) | (reg << 25) | slot;
+}
+
+// Every append reserves one word for HALT, including spill code and data.
+void append(std::vector<std::uint32_t>& words, std::uint32_t word) {
+    if (words.size() >= 511) {
+        throw std::runtime_error("Encoded program exceeds 512 words");
+    }
+    words.push_back(word);
+}
+
+void emit_memory(std::vector<std::uint32_t>& words,
+                 const std::vector<MemoryAccess>& accesses) {
+    for (const MemoryAccess& access : accesses) {
+        switch (access.kind) {
+            case MemoryKind::Load:
+                append(words, encode_load(access.reg, access.slot));
+                break;
+            case MemoryKind::Store:
+                append(words, encode_store(access.reg, access.slot));
+                break;
+            default:
+                throw std::runtime_error("Invalid memory access kind");
+        }
+    }
 }
 
 } // namespace
@@ -37,38 +62,27 @@ std::uint32_t encode_store(std::uint32_t rs, std::uint32_t slot) {
 std::vector<std::uint32_t> encode(const Program& program,
                                 const RegAlloc& allocation) {
     validate(program);
+
+    if (allocation.operations.size() != program.operations.size()) {
+        throw std::runtime_error("Allocation does not match IR operation count");
+    }
+    check_reg(allocation.output_reg);
+
     std::vector<std::uint32_t> words;
 
-    // Look up a logical value's physical register and check it fits 3 bits.
-    const auto reg_number = [&allocation](ValueId id) -> std::uint32_t {
-        const auto it = allocation.registers.find(id);
-        if (it == allocation.registers.end() || it->second >= 8) {
-            throw std::runtime_error(
-                "Missing or invalid register assignment for v" +
-                std::to_string(id));
-        }
-        return it->second;
-    };
+    for (std::size_t i = 0; i < program.operations.size(); ++i) {
+        const Operation& op = program.operations[i];
+        const AllocatedOp& assigned = allocation.operations[i];
 
-    for (const Operation& op : program.operations) {
-        const std::size_t needed = op.kind == OpKind::Constant ? 2 : 1;
-
-        // Reserve one additional word for the final HALT.
-        if (words.size() + needed + 1 > 512) {
-            throw std::runtime_error("Encoded program exceeds 512 words");
-        }
-
-        const std::uint32_t rd = reg_number(op.result);
+        emit_memory(words, assigned.before);
+        check_reg(assigned.rd);
 
         if (op.kind == OpKind::Constant) {
-            // LOAD_IMM: opcode 1 in [31:28], destination in [27:25].
-            words.push_back((1u << 28) | (rd << 25));
-            // The next word is the complete constant, with no bit shifting.
-            words.push_back(op.immediate);
+            append(words, (1u << 28) | (assigned.rd << 25));
+            append(words, op.immediate);
             continue;
         }
 
-        // Map compiler operation kinds to the FPGA ISA explicitly.
         std::uint32_t opcode = 0;
         switch (op.kind) {
             case OpKind::Add: opcode = 2; break;
@@ -78,16 +92,14 @@ std::vector<std::uint32_t> encode(const Program& program,
                 throw std::runtime_error("Unsupported operation during encoding");
         }
 
-        const std::uint32_t ra = reg_number(op.lhs);
-        const std::uint32_t rb = reg_number(op.rhs);
-
-        // Fields: opcode[31:28], rd[27:25], ra[24:22], rb[21:19].
-        // No fields are placed in [18:0], so those bits remain zero.
-        words.push_back((opcode << 28) | (rd << 25) |
-                        (ra << 22) | (rb << 19));
+        check_reg(assigned.ra);
+        check_reg(assigned.rb);
+        append(words, (opcode << 28) | (assigned.rd << 25) |
+                      (assigned.ra << 22) | (assigned.rb << 19));
     }
 
-    words.push_back(0u); // HALT: opcode 0, all unused fields zero.
+    emit_memory(words, allocation.before_halt);
+    words.push_back(0u);
     return words;
 }
 
